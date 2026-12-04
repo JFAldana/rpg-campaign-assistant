@@ -3,7 +3,7 @@ import os
 import random
 import re
 import discord
-from database import initialize_database, create_character, get_character
+import aiohttp
 from discord import app_commands
 from dotenv import load_dotenv
 
@@ -13,6 +13,9 @@ load_dotenv()
 TOKEN = os.getenv("DISCORD_TOKEN")
 TEST_GUILD = discord.Object(id=1569521745721823232)
 
+# Character management microservice URL
+CHARACTER_SERVICE_URL = "http://127.0.0.1:5001"
+
 # Configure Discord permissions
 intents = discord.Intents.default()
 
@@ -21,11 +24,6 @@ intents = discord.Intents.default()
 # Create the custom Discord client
 class RPGClient(discord.Client):
     async def setup_hook(self):
-
-        # Initialize the SQLite database
-        initialize_database()
-        print("Database initialized successfully")
-
         # Remove previously registered global slash commands.
         tree.clear_commands(guild=None)
         global_commands = await tree.sync()
@@ -114,37 +112,54 @@ async def character_create(
     character_class: str,
     level: int
 ):
-    # Validate the character information
-    if not name.strip() or not character_class.strip():
-        await interaction.response.send_message(
-            "Character name and class cannot be empty.",
+
+    # Prepare character information for the microservice
+    payload = {
+        "discord_user_id": str(interaction.user.id),
+        "name": name,
+        "character_class": character_class,
+        "level": level
+    }
+
+    # Acknowledge the Discord interaction
+    await interaction.response.defer()
+
+    try:
+        # Establish an HTTP client session
+        async with aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=5)
+        ) as session:
+
+            # Send a POST request to the microservice
+            async with session.post(
+                f"{CHARACTER_SERVICE_URL}/characters",
+                json=payload
+            ) as response:
+
+                data = await response.json()
+
+                # Check whether character creation was successful
+                if response.status == 201:
+                    await interaction.followup.send(
+                        f"Character created successfully!\n"
+                        f"**ID:** {data['character_id']}\n"
+                        f"**Name:** {data['name']}\n"
+                        f"**Class:** {data['character_class']}\n"
+                        f"**Level:** {data['level']}"
+                    )
+
+                else:
+                    await interaction.followup.send(
+                        data.get("error", "Character creation failed."),
+                        ephemeral=True
+                    )
+
+    # Handle unavailable microservice
+    except (aiohttp.ClientError, TimeoutError):
+        await interaction.followup.send(
+            "Character management service is unavailable.",
             ephemeral=True
         )
-        return
-
-    if level < 1 or level > 20:
-        await interaction.response.send_message(
-            "Character level must be between 1 and 20.",
-            ephemeral=True
-        )
-        return
-
-    # Save the character to SQLite
-    character_id = create_character(
-        interaction.user.id,
-        name.strip(),
-        character_class.strip(),
-        level
-    )
-
-    # Confirm successful creation
-    await interaction.response.send_message(
-        f"Character created successfully!\n"
-        f"**ID:** {character_id}\n"
-        f"**Name:** {name}\n"
-        f"**Class:** {character_class}\n"
-        f"**Level:** {level}"
-    )
 
 # Fourth slash command /character-view
 @tree.command(
@@ -159,29 +174,51 @@ async def character_view(
     interaction: discord.Interaction,
     character_id: int
 ):
-    character = get_character(
-        interaction.user.id,
-        character_id
-    )
 
-    # Check whether the character was found
-    if character is None:
-        await interaction.response.send_message(
-            "Character not found. Check the ID and try again.",
+    # Prepare the query parameters
+    params = {
+        "discord_user_id": str(interaction.user.id)
+    }
+
+    # Acknowledge the Discord interaction
+    await interaction.response.defer()
+
+    try:
+        # Establish an HTTP client session
+        async with aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=5)
+        ) as session:
+
+            # Send a GET request to the microservice
+            async with session.get(
+                f"{CHARACTER_SERVICE_URL}/characters/{character_id}",
+                params=params
+            ) as response:
+
+                data = await response.json()
+
+                # Check whether the character was found
+                if response.status == 200:
+                    await interaction.followup.send(
+                        f"**Character Sheet**\n"
+                        f"**ID:** {data['character_id']}\n"
+                        f"**Name:** {data['name']}\n"
+                        f"**Class:** {data['character_class']}\n"
+                        f"**Level:** {data['level']}"
+                    )
+
+                else:
+                    await interaction.followup.send(
+                        data.get("error", "Character retrieval failed."),
+                        ephemeral=True
+                    )
+
+    # Handle unavailable microservice
+    except (aiohttp.ClientError, TimeoutError):
+        await interaction.followup.send(
+            "Character management service is unavailable.",
             ephemeral=True
         )
-        return
-
-    # Unpack the database record
-    saved_id, name, character_class, level = character
-
-    await interaction.response.send_message(
-        f"**Character Sheet**\n"
-        f"**ID:** {saved_id}\n"
-        f"**Name:** {name}\n"
-        f"**Class:** {character_class}\n"
-        f"**Level:** {level}"
-    )
 
 # Make sure the token exists
 if not TOKEN:

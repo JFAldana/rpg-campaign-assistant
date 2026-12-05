@@ -4,6 +4,9 @@ import random
 import re
 import discord
 import aiohttp
+from campaign_commands import campaign_group
+from quest_commands import quest_group
+from journal_commands import journal_group
 from discord import app_commands
 from dotenv import load_dotenv
 
@@ -36,6 +39,10 @@ class RPGClient(discord.Client):
 
 client = RPGClient(intents=intents)
 tree = app_commands.CommandTree(client)
+tree.add_command(campaign_group, guild=TEST_GUILD)
+tree.add_command(quest_group, guild=TEST_GUILD)
+tree.add_command(journal_group, guild=TEST_GUILD)
+
 
 # Runs when the bot connects to Discord
 @client.event

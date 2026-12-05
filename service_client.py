@@ -5,6 +5,7 @@ import aiohttp
 CHARACTER_SERVICE_URL = "http://127.0.0.1:5001"
 QUEST_SERVICE_URL = "http://127.0.0.1:5002"
 JOURNAL_SERVICE_URL = "http://127.0.0.1:5003"
+DATETIME_SERVICE_URL = "http://127.0.0.1:5004"
 
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=5)
 

@@ -7,6 +7,7 @@ import aiohttp
 from campaign_commands import campaign_group
 from quest_commands import quest_group
 from journal_commands import journal_group
+from contact_commands import contact_support
 from datetime_commands import current_time, session_time
 from discord import app_commands
 from dotenv import load_dotenv
@@ -45,6 +46,7 @@ tree.add_command(quest_group, guild=TEST_GUILD)
 tree.add_command(journal_group, guild=TEST_GUILD)
 tree.add_command(current_time, guild=TEST_GUILD)
 tree.add_command(session_time, guild=TEST_GUILD)
+tree.add_command(contact_support, guild=TEST_GUILD)
 
 
 # Runs when the bot connects to Discord

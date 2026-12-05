@@ -73,14 +73,12 @@ flowchart TD
 
 | Microservice | Local URL | Repository |
 | --- | --- | --- |
-| Character Management | `http://127.0.0.1:5001` | Character Management service repository (see note below) |
+| Character Management | `http://127.0.0.1:5001` | [Character Management Service](https://github.com/JFAldana/RPG_character_management) |
 | Quest Tracker | `http://127.0.0.1:5002` | [RPG_quest_tracker](https://github.com/JFAldana/RPG_quest_tracker) |
 | Player Journal | `http://127.0.0.1:5003` | [RPG_player_journal](https://github.com/JFAldana/RPG_player_journal) |
 
 | Date/Time (Small Pool) | `http://127.0.0.1:5004` | [date-time-service](https://github.com/daltonrydell/date-time-service) |
 | Contact (Big Pool 3) | `http://127.0.0.1:5005` | [contact-service](https://github.com/CandlerRogers/contact-service) |
-
-The Character Management repository URL should be added once confirmed. Character Management is an additional service; the three Big Pool integrations are Quest Tracker, Player Journal, and Contact, and the Small Pool integration is Date/Time.
 
 ### Main Application Files
 

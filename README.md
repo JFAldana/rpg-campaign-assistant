@@ -46,9 +46,17 @@ The project aims to simplify common tabletop RPG tasks, including dice rolling, 
 - Use ephemeral Discord responses so journal content is not posted publicly.
 - Support partial edits and case-insensitive search for ordinary ASCII text in titles and content.
 
+### Date/Time Service (Small Pool)
+- `/time` retrieves the current date and time in a specified IANA timezone (UTC by default).
+- `/session-time` compares two to four timezones using concurrent HTTP requests, removes duplicates, and displays individual errors without discarding successful results.
+
+### Contact Service (Big Pool)
+- `/contact` retrieves the configured support email and suggested subject.
+- Displays contact information privately; does not send email or store messages.
+
 ## System Architecture
 
-The Discord bot communicates with independent Flask microservices using HTTP requests and JSON responses. Each service manages its own SQLite database. Dice rolling remains part of the main bot.
+The Discord bot communicates with independent Flask microservices using HTTP requests and JSON responses. Character Management, Quest Tracker, and Player Journal each manage their own SQLite database. Date/Time and Contact are stateless services. Dice rolling remains part of the main bot.
 
 ```mermaid
 flowchart TD
@@ -56,6 +64,8 @@ flowchart TD
     B <--> C[Character Management :5001]
     B <--> Q[Quest Tracker :5002]
     B <--> J[Player Journal :5003]
+    B <--> T[Date/Time :5004]
+    B <--> S[Contact :5005]
     C <--> CD[(Character SQLite DB)]
     Q <--> QD[(Quest SQLite DB)]
     J <--> JD[(Journal SQLite DB)]
@@ -67,7 +77,10 @@ flowchart TD
 | Quest Tracker | `http://127.0.0.1:5002` | [RPG_quest_tracker](https://github.com/JFAldana/RPG_quest_tracker) |
 | Player Journal | `http://127.0.0.1:5003` | [RPG_player_journal](https://github.com/JFAldana/RPG_player_journal) |
 
-The Character Management repository URL should be added once confirmed.
+| Date/Time (Small Pool) | `http://127.0.0.1:5004` | [date-time-service](https://github.com/daltonrydell/date-time-service) |
+| Contact (Big Pool 3) | `http://127.0.0.1:5005` | [contact-service](https://github.com/CandlerRogers/contact-service) |
+
+The Character Management repository URL should be added once confirmed. Character Management is an additional service; the three Big Pool integrations are Quest Tracker, Player Journal, and Contact, and the Small Pool integration is Date/Time.
 
 ### Main Application Files
 
@@ -78,6 +91,8 @@ The Character Management repository URL should be added once confirmed.
 | `campaign_commands.py` | Campaign commands and campaign validation |
 | `quest_commands.py` | Quest commands and campaign membership validation |
 | `journal_commands.py` | Personal journal commands |
+| `datetime_commands.py` | Date/time and timezone comparison commands |
+| `contact_commands.py` | Developer support contact command |
 
 ### Microservice Communication
 
@@ -116,7 +131,7 @@ git clone https://github.com/JFAldana/rpg-campaign-assistant.git
 cd rpg-campaign-assistant
 ```
 
-Clone the three microservice repositories into separate directories as well. Follow their individual README instructions.
+Clone the five microservice repositories into separate directories as well. Follow their individual README instructions.
 
 ### 2. Create a virtual environment
 
@@ -158,17 +173,52 @@ Open a separate terminal for each service, navigate to its repository, activate 
 python app.py
 ```
 
-Keep all three services running. They listen on ports 5001 (Character Management), 5002 (Quest Tracker), and 5003 (Player Journal). Their SQLite databases are managed independently by the services.
+For the three SQLite-backed services, use the startup command above. They listen on ports 5001 (Character Management), 5002 (Quest Tracker), and 5003 (Player Journal). Their SQLite databases are managed independently by the services.
+
+#### Date/Time Service (port 5004)
+
+In a separate terminal, clone Dalton's repository, create and activate its own virtual environment, and install its dependencies:
+
+```powershell
+git clone https://github.com/daltonrydell/date-time-service.git
+cd date-time-service
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m flask --app app run --host 127.0.0.1 --port 5004
+```
+
+The Flask CLI overrides the original port to avoid a conflict with Quest Tracker. If timezone data is missing on Windows, install `tzdata` in this environment.
+
+#### Contact Service (port 5005)
+
+In another terminal:
+
+```powershell
+git clone https://github.com/CandlerRogers/contact-service.git
+cd contact-service
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+Create a local `.env` containing `SUPPORT_EMAIL=developer@example.com` (replace with your support address). The upstream service returns the subject `SimVest Support Request`; the tested local copy changes the subject in `app.py` to `RPG Bot Contact Support`. This local customization does not change the API contract. Do not push the local configuration or customization to the teammate's upstream repository.
+
+```powershell
+python -m flask --app app run --host 127.0.0.1 --port 5005
+```
+
+Keep all five services running. The bot uses the corresponding localhost URLs.
 
 ### 6. Run the application
 
-In a fourth terminal, navigate to the main RPG Campaign Assistant repository, activate its virtual environment, and run:
+In a sixth terminal, navigate to the main RPG Campaign Assistant repository, activate its virtual environment, and run:
 
 ```powershell
 python bot.py
 ```
 
-The bot connects to Discord and synchronizes seven top-level slash commands or command groups to the configured testing server.
+The bot connects to Discord and synchronizes ten top-level slash commands or command groups to the configured testing server.
 
 ## Discord Commands
 
@@ -243,6 +293,22 @@ Progress can only be updated while a quest is In Progress. Completed and Failed 
 
 Journal commands are designed to restrict access to the entry owner, including when the requester is a DM. All journal responses are ephemeral. At least one editable field is required for an edit.
 
+### Date/Time and Contact Commands
+
+| Command | Parameters | Description |
+| --- | --- | --- |
+| `/time` | optional `timezone` (UTC default) | Retrieve current date and time |
+| `/session-time` | `timezone1`, `timezone2`, optional `timezone3`, `timezone4` | Compare current times across player timezones |
+| `/contact` | None | Retrieve support email and suggested subject |
+
+These commands use ephemeral responses. Date/Time calls `GET /datetime?timezone=Asia/Tokyo`, returning `date`, `time`, `timezone`, and `timestamp` (ISO 8601). Invalid timezones return HTTP 400. Contact calls `GET /contact`, returning `email` and `subject`; missing support configuration returns HTTP 503. Contact also provides `GET /health`.
+
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:5004/datetime?timezone=Asia/Tokyo"
+Invoke-RestMethod -Uri "http://127.0.0.1:5005/health"
+Invoke-RestMethod -Uri "http://127.0.0.1:5005/contact"
+```
+
 ## Testing
 
 Milestone 1 was tested in a Discord testing server, including dice notation validation, character creation and retrieval, persistence, and character ownership using two accounts.
@@ -262,6 +328,10 @@ These are standalone microservice test results, not a single automated end-to-en
 
 All 25 new campaign, quest, and journal subcommands have been functionally tested from the developer's DM account. Testing included campaign creation and membership management, quest assignment and duplicate handling, valid and invalid quest transitions, journal CRUD operations, partial updates, search, and ephemeral responses.
 
+Date/Time passed three direct API tests and ten Discord integration tests, including timezone comparison, duplicate handling, partial failure, service unavailability, and recovery. Contact retrieval, ephemeral responses, failure handling, and recovery were confirmed by the developer. The Contact health check and unrelated-command fault isolation have not been separately confirmed.
+
+The bot exposes 32 executable commands (10 top-level commands or groups). These results are developer-reported functional tests, not automated end-to-end test results.
+
 Multi-user Discord tests for the new quest and journal integrations remain pending, including player-side permission enforcement and cross-player journal isolation. Backend tests cover these restrictions under trusted request inputs.
 
 ## Known Limitations
@@ -272,13 +342,14 @@ Multi-user Discord tests for the new quest and journal integrations remain pendi
 - List and search responses are limited to a fixed number of records; pagination is not implemented.
 - Journal and quest deletion are permanent. Quest progress replaces the previous text rather than retaining a history.
 - Automatic quest notifications and completion reminders are not implemented.
-- Two of the three planned Big Pool microservices are currently integrated.
+- Date/Time compares current times only; it does not schedule sessions.
+- Contact provides support information only; it does not submit messages.
+- Full system regression and multi-user integration testing remain pending.
 
 ## Future Development
 
 Planned features include:
 
-- Integration of the remaining Big Pool microservice.
 - Multi-user integration testing and full system regression testing.
 - NPC creation, lookup, editing, and deletion.
 - Combat initiative tracking.
@@ -288,3 +359,5 @@ Planned features include:
 ## Acknowledgements
 
 Developed as part of CS361 Software Engineering I at Oregon State University.
+
+Dalton Rydell developed the Date/Time Service and Robert Rogers (CandlerRogers) provided the Contact Service used in this application. See their linked repositories for upstream documentation.
